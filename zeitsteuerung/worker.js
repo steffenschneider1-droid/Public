@@ -6,6 +6,10 @@ export default {
  },
  async scheduled(event,env) {
    if(!env.DB) return;
+   await env.DB.batch([
+     env.DB.prepare("CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, interval_minutes INTEGER NOT NULL, next_run INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'paused', lease_until INTEGER NOT NULL DEFAULT 0, last_error TEXT, last_success INTEGER)"),
+     env.DB.prepare("INSERT OR IGNORE INTO jobs(id,interval_minutes) VALUES ('wetter',60),('bus',1440),('meldungen',2880)")
+   ]);
    const now=Math.floor(Date.now()/1000);
    const {results}=await env.DB.prepare("SELECT id FROM jobs WHERE enabled=1 AND next_run<=? AND lease_until<=? AND attempts<99").bind(now,now).all();
    for(const {id} of results){
