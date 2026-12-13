@@ -1,6 +1,14 @@
 export default {
  async fetch(request,env) {
    const url=new URL(request.url);
+   if(url.pathname==="/" || url.pathname==="/anzeige") {
+     let last=null;
+     try {last=(await env.DB.prepare("SELECT last_success FROM jobs WHERE id='systemtest'").first())?.last_success??null;} catch {}
+     const now=Date.now();
+     const fmt=t=>new Intl.DateTimeFormat("de-DE",{timeZone:"Atlantic/Canary",dateStyle:"full",timeStyle:"medium"}).format(t);
+     const fresh=last!==null && now-last*1000<180000;
+     return new Response(`<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="30"><title>Zeitsteuerung</title><style>:root{color-scheme:light dark}body{font:1.1rem/1.6 system-ui;max-width:42rem;margin:auto;padding:1rem}dt{font-weight:bold}dd{margin:0 0 1rem}</style><h1>Zeitsteuerung</h1><dl><dt>Serverzeit (Kanaren)</dt><dd>${fmt(now)}</dd><dt>Letzter automatischer Test</dt><dd>${last===null?"Noch nicht bestätigt":fmt(last*1000)}</dd><dt>Status</dt><dd>${fresh?"Aktueller Test erfolgreich":"Automatische Ausführung nicht bestätigt"}</dd><dt>Nächster erwarteter Minutentermin</dt><dd>${fmt((Math.floor(now/60000)+1)*60000)}</dd></dl><p>Anzeige wird alle 30 Sekunden aktualisiert.</p><p><a href="/anzeige">Jetzt aktualisieren</a></p></html>`,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"}});
+   }
    if(url.pathname==="/teststatus") {
      try {
        const row=await env.DB.prepare("SELECT last_success FROM jobs WHERE id='systemtest'").first();
