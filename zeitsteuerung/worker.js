@@ -1,6 +1,12 @@
 export default {
  async fetch(request,env) {
    const url=new URL(request.url);
+   if(url.pathname==="/teststatus") {
+     try {
+       const row=await env.DB.prepare("SELECT last_success FROM jobs WHERE id='systemtest'").first();
+       return Response.json({last_success:row?.last_success??null,utc:new Date().toISOString()},{headers:{"Cache-Control":"no-store"}});
+     } catch { return Response.json({status:"pending"},{status:503,headers:{"Cache-Control":"no-store"}}); }
+   }
    if(url.pathname==="/zeit") return Response.json({utc:new Date().toISOString(),zone:"Atlantic/Canary"},{headers:{"Cache-Control":"no-store"}});
    return new Response("Not found",{status:404});
  },
@@ -11,6 +17,8 @@ export default {
      env.DB.prepare("INSERT OR IGNORE INTO jobs(id,interval_minutes) VALUES ('wetter',60),('bus',1440),('meldungen',2880)")
    ]);
    const now=Math.floor(Date.now()/1000);
+   await env.DB.prepare("INSERT INTO jobs(id,enabled,interval_minutes,next_run,status,last_success) VALUES ('systemtest',0,1,0,'ok',?) ON CONFLICT(id) DO UPDATE SET last_success=excluded.last_success,status='ok'").bind(now).run();
+   await env.DB.prepare("UPDATE jobs SET status='error',last_error='Letzter Versuch abgelaufen',lease_until=0 WHERE status='running' AND attempts>=99 AND lease_until<=?").bind(now).run();
    const {results}=await env.DB.prepare("SELECT id FROM jobs WHERE enabled=1 AND next_run<=? AND lease_until<=? AND attempts<99").bind(now,now).all();
    for(const {id} of results){
      const claim=await env.DB.prepare("UPDATE jobs SET lease_until=?, attempts=attempts+1,status='running' WHERE id=? AND enabled=1 AND next_run<=? AND lease_until<=? AND attempts<99").bind(now+120,id,now,now).run();
