@@ -42,7 +42,7 @@ export default {
    const now=Math.floor(Date.now()/1000);
    await env.DB.prepare("INSERT OR IGNORE INTO jobs(id,interval_minutes) VALUES ('retrytest',1)").run();
    await env.DB.prepare("INSERT INTO jobs(id,enabled,interval_minutes,next_run,status,last_success) VALUES ('systemtest',0,1,0,'ok',?) ON CONFLICT(id) DO UPDATE SET last_success=excluded.last_success,status='ok'").bind(now).run();
-   await env.DB.prepare("UPDATE jobs SET status='error',last_error='Letzter Versuch abgelaufen',lease_until=0 WHERE status='running' AND attempts>=99 AND lease_until<=?").bind(now).run();
+   await env.DB.prepare("UPDATE jobs SET enabled=0,next_run=0,status='error',last_error='Letzter Versuch abgelaufen',lease_until=0 WHERE status='running' AND attempts>=99 AND lease_until<=?").bind(now).run();
    const {results}=await env.DB.prepare("SELECT id,attempts FROM jobs WHERE enabled=1 AND next_run<=? AND lease_until<=? AND attempts<99").bind(now,now).all();
    for(const {id,attempts} of results){
      const claim=await env.DB.prepare("UPDATE jobs SET lease_until=?, attempts=attempts+1,status='running' WHERE id=? AND enabled=1 AND next_run<=? AND lease_until<=? AND attempts<99").bind(now+120,id,now,now).run();
@@ -59,7 +59,7 @@ export default {
        if(!res.ok) throw new Error("Adapter HTTP "+res.status);
        await env.DB.prepare("UPDATE jobs SET attempts=0,status='ok',last_success=?,next_run=?+interval_minutes*60,lease_until=0,last_error=NULL WHERE id=? AND lease_until=?").bind(now,now,id,now+120).run();
      } catch(e) {
-       await env.DB.prepare("UPDATE jobs SET status=CASE WHEN attempts>=99 THEN 'error' ELSE 'retry' END, next_run=?,lease_until=0,last_error=? WHERE id=? AND lease_until=?").bind(now+60,String(e.message).slice(0,200),id,now+120).run();
+       await env.DB.prepare("UPDATE jobs SET enabled=CASE WHEN attempts>=99 THEN 0 ELSE enabled END,status=CASE WHEN attempts>=99 THEN 'error' ELSE 'retry' END, next_run=CASE WHEN attempts>=99 THEN 0 ELSE ? END,lease_until=0,last_error=? WHERE id=? AND lease_until=?").bind(now+60,String(e.message).slice(0,200),id,now+120).run();
      }
    }
  }
