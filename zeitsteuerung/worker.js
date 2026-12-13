@@ -1,3 +1,10 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
+export class SchedulerAdmin extends WorkerEntrypoint {
+ async listJobs() {
+   const {results}=await this.env.DB.prepare("SELECT id,enabled,interval_minutes,next_run,attempts,status,last_success FROM jobs ORDER BY id").all();
+   return results;
+ }
+}
 export default {
  async fetch(request,env) {
    const url=new URL(request.url);
