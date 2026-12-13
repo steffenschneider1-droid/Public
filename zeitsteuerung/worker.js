@@ -1,15 +1,16 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 export class SchedulerAdmin extends WorkerEntrypoint {
  async control(id,action) {
-   if(id!=="retrytest" || !["start","pause"].includes(action)) throw new Error("Nur Testauftrag verfügbar");
+   if(!["retrytest","wetter","bus","meldungen"].includes(id) || !["start","pause","delete"].includes(action)) throw new Error("Ungültige Aktion");
+   if(action==="start" && id!=="retrytest" && !this.env["JOB_"+id.toUpperCase()]) return false;
    const now=Math.floor(Date.now()/1000);
-   const q=action==="start"?"UPDATE jobs SET enabled=1,attempts=0,next_run=?,status='waiting',last_error=NULL WHERE id=? AND lease_until<=?":"UPDATE jobs SET enabled=0,status='paused' WHERE id=? AND lease_until<=?";
+   const q=action==="start"?"UPDATE jobs SET enabled=1,attempts=0,next_run=?,status='waiting',last_error=NULL WHERE id=? AND lease_until<=?":action==="delete"?"UPDATE jobs SET enabled=0,next_run=0,status='deleted' WHERE id=? AND lease_until<=?":"UPDATE jobs SET enabled=0,status='paused' WHERE id=? AND lease_until<=?";
    const stmt=this.env.DB.prepare(q);
    const result=await (action==="start"?stmt.bind(now,id,now):stmt.bind(id,now)).run();
    return result.meta.changes===1;
  }
  async listJobs() {
-   const {results}=await this.env.DB.prepare("SELECT id,enabled,interval_minutes,next_run,attempts,status,last_success FROM jobs ORDER BY id").all();
+   const {results}=await this.env.DB.prepare("SELECT id,enabled,interval_minutes,next_run,attempts,status,last_success FROM jobs WHERE status!='deleted' ORDER BY id").all();
    return results;
  }
 }
