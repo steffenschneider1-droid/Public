@@ -1,5 +1,35 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
+
+const reminderTable = "CREATE TABLE IF NOT EXISTS reminders (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, due_at INTEGER NOT NULL, created_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', fired_at INTEGER)";
+const reminderFields = "id,title,kind,due_at,created_at,state,fired_at";
+
 export class SchedulerAdmin extends WorkerEntrypoint {
+ async listReminders() {
+   await this.env.DB.prepare(reminderTable).run();
+   const {results}=await this.env.DB.prepare("SELECT "+reminderFields+" FROM reminders ORDER BY state!='waiting', CASE WHEN state='waiting' THEN due_at END, due_at DESC LIMIT 100").all();
+   return results;
+ }
+ async getReminder(id) {
+   await this.env.DB.prepare(reminderTable).run();
+   return this.env.DB.prepare("SELECT "+reminderFields+" FROM reminders WHERE id=? AND state!='cancelled'").bind(id).first();
+ }
+ async createReminder({title,kind,delayMinutes,dueAt}) {
+   const now=Math.floor(Date.now()/1000);
+   const due=delayMinutes===null?dueAt:now+delayMinutes*60;
+   if(typeof title!=="string" || !title.trim() || title.length>100 || !["alarm","event"].includes(kind)
+     || (delayMinutes!==null && (!Number.isInteger(delayMinutes) || delayMinutes<1))
+     || !Number.isSafeInteger(due) || due<=now || due-now>366*86400) return false;
+   await this.env.DB.prepare(reminderTable).run();
+   await this.env.DB.prepare("INSERT INTO reminders (id,title,kind,due_at,created_at) VALUES (?,?,?,?,?)")
+     .bind(crypto.randomUUID(),title.trim(),kind,due,now).run();
+   return true;
+ }
+ async cancelReminder(id) {
+   await this.env.DB.prepare(reminderTable).run();
+   const result=await this.env.DB.prepare("UPDATE reminders SET state='cancelled' WHERE id=? AND state='waiting'").bind(id).run();
+   return result.meta.changes===1;
+ }
+
  async control(id,action) {
    if(!["retrytest","wetter","bus","meldungen"].includes(id) || !["start","pause","delete"].includes(action)) throw new Error("Ungültige Aktion");
    if(action==="start" && id!=="retrytest" && !this.env["JOB_"+id.toUpperCase()]) return false;
@@ -41,6 +71,10 @@ export default {
      env.DB.prepare("INSERT OR IGNORE INTO jobs(id,interval_minutes) VALUES ('wetter',60),('bus',1440),('meldungen',2880)")
    ]);
    const now=Math.floor(Date.now()/1000);
+   await env.DB.batch([
+     env.DB.prepare(reminderTable),
+     env.DB.prepare("UPDATE reminders SET state='due',fired_at=? WHERE state='waiting' AND due_at<=?").bind(now,now)
+   ]);
    await env.DB.prepare("INSERT OR IGNORE INTO jobs(id,interval_minutes) VALUES ('retrytest',1)").run();
    await env.DB.prepare("INSERT INTO jobs(id,enabled,interval_minutes,next_run,status,last_success) VALUES ('systemtest',0,1,0,'ok',?) ON CONFLICT(id) DO UPDATE SET last_success=excluded.last_success,status='ok'").bind(now).run();
    await env.DB.prepare("UPDATE jobs SET enabled=0,next_run=0,status='error',last_error='Letzter Versuch abgelaufen',lease_until=0 WHERE status='running' AND attempts>=99 AND lease_until<=?").bind(now).run();
