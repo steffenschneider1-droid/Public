@@ -1,5 +1,13 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 export class SchedulerAdmin extends WorkerEntrypoint {
+ async control(id,action) {
+   if(id!=="retrytest" || !["start","pause"].includes(action)) throw new Error("Nur Testauftrag verfügbar");
+   const now=Math.floor(Date.now()/1000);
+   const q=action==="start"?"UPDATE jobs SET enabled=1,attempts=0,next_run=?,status='waiting',last_error=NULL WHERE id=? AND lease_until<=?":"UPDATE jobs SET enabled=0,status='paused' WHERE id=? AND lease_until<=?";
+   const stmt=this.env.DB.prepare(q);
+   const result=await (action==="start"?stmt.bind(now,id,now):stmt.bind(id,now)).run();
+   return result.meta.changes===1;
+ }
  async listJobs() {
    const {results}=await this.env.DB.prepare("SELECT id,enabled,interval_minutes,next_run,attempts,status,last_success FROM jobs ORDER BY id").all();
    return results;
@@ -32,13 +40,19 @@ export default {
      env.DB.prepare("INSERT OR IGNORE INTO jobs(id,interval_minutes) VALUES ('wetter',60),('bus',1440),('meldungen',2880)")
    ]);
    const now=Math.floor(Date.now()/1000);
+   await env.DB.prepare("INSERT OR IGNORE INTO jobs(id,interval_minutes) VALUES ('retrytest',1)").run();
    await env.DB.prepare("INSERT INTO jobs(id,enabled,interval_minutes,next_run,status,last_success) VALUES ('systemtest',0,1,0,'ok',?) ON CONFLICT(id) DO UPDATE SET last_success=excluded.last_success,status='ok'").bind(now).run();
    await env.DB.prepare("UPDATE jobs SET status='error',last_error='Letzter Versuch abgelaufen',lease_until=0 WHERE status='running' AND attempts>=99 AND lease_until<=?").bind(now).run();
-   const {results}=await env.DB.prepare("SELECT id FROM jobs WHERE enabled=1 AND next_run<=? AND lease_until<=? AND attempts<99").bind(now,now).all();
-   for(const {id} of results){
+   const {results}=await env.DB.prepare("SELECT id,attempts FROM jobs WHERE enabled=1 AND next_run<=? AND lease_until<=? AND attempts<99").bind(now,now).all();
+   for(const {id,attempts} of results){
      const claim=await env.DB.prepare("UPDATE jobs SET lease_until=?, attempts=attempts+1,status='running' WHERE id=? AND enabled=1 AND next_run<=? AND lease_until<=? AND attempts<99").bind(now+120,id,now,now).run();
      if(!claim.meta.changes) continue;
      try {
+       if(id==="retrytest"){
+         if(attempts<2) throw new Error("Absichtlicher Testfehler");
+         await env.DB.prepare("UPDATE jobs SET enabled=0,status='ok',last_success=?,next_run=0,lease_until=0,last_error=NULL WHERE id=? AND lease_until=?").bind(now,id,now+120).run();
+         continue;
+       }
        const target=env["JOB_"+id.toUpperCase()];
        if(!target) throw new Error("Datenadapter fehlt");
        const res=await target.fetch("https://internal/run",{method:"POST",signal:AbortSignal.timeout(20000)});
