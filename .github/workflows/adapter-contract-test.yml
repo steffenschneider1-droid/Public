@@ -26,3 +26,4 @@ jobs:
       - run: python zeitsteuerung/titsa-extract.py
       - run: node zeitsteuerung/bus-cache.test.mjs
       - run: node zeitsteuerung/news-cache.test.mjs
+      - run: python zeitsteuerung/news-rss.py https://www3.gobiernodecanarias.org/noticias/feed/ > /tmp/news-test.json
