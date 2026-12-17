@@ -1,4 +1,4 @@
-import csv, io, json, zipfile, urllib.request
+import csv, io, json, zipfile, urllib.request, argparse
 from pathlib import Path
 def extract(blob, code="8030"):
     with zipfile.ZipFile(io.BytesIO(blob)) as z:
@@ -21,4 +21,11 @@ if __name__=="__main__":
         blob=r.read(30_000_001)
     if len(blob)>30_000_000: raise ValueError("GTFS archive too large")
     result=extract(blob,cfg["priorityStopCode"])
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path)
+    args=parser.parse_args()
+    if args.output:
+        tmp=args.output.with_suffix(".tmp")
+        tmp.write_text(json.dumps(result,ensure_ascii=False,sort_keys=True),encoding="utf-8")
+        tmp.replace(args.output)
     print(json.dumps({k:len(v) for k,v in result.items()}))
