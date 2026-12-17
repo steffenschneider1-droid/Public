@@ -14,3 +14,4 @@ jobs:
           persist-credentials: false
       - run: node zeitsteuerung/adapter-contract.test.mjs
       - run: node zeitsteuerung/refresh.test.mjs
+      - run: python3 zeitsteuerung/test_scheduler_sql.py
