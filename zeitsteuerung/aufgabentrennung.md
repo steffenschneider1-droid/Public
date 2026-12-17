@@ -1,0 +1,2 @@
+# Abschlussanforderung Auftrag 03
+Bisher wegen des ChatGPT-Auslöserlimits zusammengefasste Aufgaben am Ende von 03 inventarisieren und soweit technisch möglich einzeln steuerbar machen. Gemeinsamen Cron und gemeinsame Adapter-Infrastruktur beibehalten, aber getrennte Job-IDs, Intervalle, Aktivierung, Status, Fehler und Wiederholungen. Bestehende ChatGPT-Automationen erst nach nachgewiesener Funktionsgleichheit umstellen; ChatGPT-interne Funktionen nicht als extern ausführbar voraussetzen. Keine kostenpflichtigen Dienste. Vor Produktivschaltung testen.
