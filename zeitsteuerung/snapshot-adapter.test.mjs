@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {updateSnapshot} from './snapshot-adapter.mjs';
+let saved=null,writes=0;
+const opts={fetchData:async()=>({items:[1]}),validate:d=>Array.isArray(d?.items)&&d.items.length>0,store:async p=>{saved=p;writes++},read:async()=>saved};
+assert.equal((await updateSnapshot(opts)).status,'updated');
+assert.equal((await updateSnapshot(opts)).status,'unchanged');
+assert.equal(writes,1);
+await assert.rejects(updateSnapshot({...opts,fetchData:async()=>({items:[]})}));
+await assert.rejects(updateSnapshot({...opts,read:async()=>null,store:async()=>{}}));
+await assert.rejects(updateSnapshot({...opts,fetchData:async()=>{throw Error('offline')}}));
+console.log('Snapshot adapter checks passed');
