@@ -40,6 +40,12 @@ export class SchedulerAdmin extends WorkerEntrypoint {
    const result=await (action==="start"?stmt.bind(now,id,now):stmt.bind(id,now)).run();
    return result.meta.changes===1;
  }
+ async requestRefresh(id) {
+   if(!["wetter","bus","meldungen"].includes(id)) throw new Error("Ungültiger Auftrag");
+   const accepted=await this.control(id,"start");
+   const job=await this.env.DB.prepare("SELECT id,status,next_run,attempts,last_success,last_error,lease_until FROM jobs WHERE id=?").bind(id).first();
+   return {accepted,job,reason:accepted?null:!this.env["JOB_"+id.toUpperCase()]?"Datenadapter fehlt":!job?"Auftrag fehlt":"Auftrag derzeit gesperrt"};
+ }
  async listJobs() {
    const {results}=await this.env.DB.prepare("SELECT id,enabled,interval_minutes,next_run,attempts,status,last_success,last_error,lease_until FROM jobs WHERE status!='deleted' ORDER BY id").all();
    return results;
