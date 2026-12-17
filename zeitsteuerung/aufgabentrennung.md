@@ -1,2 +1,5 @@
 # Abschlussanforderung Auftrag 03
 Bisher wegen des ChatGPT-Auslöserlimits zusammengefasste Aufgaben am Ende von 03 inventarisieren und soweit technisch möglich einzeln steuerbar machen. Gemeinsamen Cron und gemeinsame Adapter-Infrastruktur beibehalten, aber getrennte Job-IDs, Intervalle, Aktivierung, Status, Fehler und Wiederholungen. Bestehende ChatGPT-Automationen erst nach nachgewiesener Funktionsgleichheit umstellen; ChatGPT-interne Funktionen nicht als extern ausführbar voraussetzen. Keine kostenpflichtigen Dienste. Vor Produktivschaltung testen.
+
+## Gemeinsame Seite Hintergrundaufträge
+Am Ende von Auftrag 03 die bestehende private Seite Hintergrundaufträge um beide Auftragsarten erweitern: ChatGPT und externe Zeitsteuerung. Herkunft, Auftragsnummer, Name, Aktivierung, Status, letzter und nächster Termin (Kanarenzeit) anzeigen, soweit tatsächlich verfügbar. Fehlende oder veraltete Statusdaten kennzeichnen, keine erfundenen Live-Werte. Getrennte Steuerungsmöglichkeiten nur bei autorisiertem Zugriff; keine doppelten Einträge. Keine öffentliche Freigabe.
