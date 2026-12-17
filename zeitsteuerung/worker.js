@@ -32,8 +32,8 @@ export class SchedulerAdmin extends WorkerEntrypoint {
  }
 
  async control(id,action) {
-   if(!["retrytest","wetter","bus","meldungen","meldungen_adeje"].includes(id) || !["start","pause","delete"].includes(action)) throw new Error("Ungültige Aktion");
-   if(action==="start" && id!=="retrytest" && !this.env["JOB_"+id.toUpperCase()]) return false;
+   if(!["retrytest","wetter","bus","meldungen","meldungen_adeje","wecker_bereinigung"].includes(id) || !["start","pause","delete"].includes(action)) throw new Error("Ungültige Aktion");
+   if(action==="start" && id!=="retrytest" && id!=="wecker_bereinigung" && !this.env["JOB_"+id.toUpperCase()]) return false;
    const now=Math.floor(Date.now()/1000);
    const q=action==="start"?"UPDATE jobs SET enabled=1,attempts=0,next_run=?,status='waiting',last_error=NULL WHERE id=? AND lease_until<=?":action==="delete"?"UPDATE jobs SET enabled=0,next_run=0,status='deleted' WHERE id=? AND lease_until<=?":"UPDATE jobs SET enabled=0,status='paused' WHERE id=? AND lease_until<=?";
    const stmt=this.env.DB.prepare(q);
@@ -82,11 +82,7 @@ export default {
      env.DB.prepare(reminderTable),
      env.DB.prepare("UPDATE reminders SET state='due',fired_at=? WHERE state='waiting' AND due_at<=?").bind(now,now)
    ]);
-   await env.DB.batch([
-     env.DB.prepare("CREATE TABLE IF NOT EXISTS reminder_cleanup (id INTEGER PRIMARY KEY, last_run INTEGER NOT NULL)"),
-     env.DB.prepare("DELETE FROM reminders WHERE state IN ('due','cancelled') AND due_at<? AND NOT EXISTS (SELECT 1 FROM reminder_cleanup WHERE id=1 AND last_run>?)").bind(now-86400,now-86400),
-     env.DB.prepare("INSERT INTO reminder_cleanup(id,last_run) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET last_run=excluded.last_run WHERE reminder_cleanup.last_run<=?").bind(now,now-86400)
-   ]);
+   await env.DB.prepare("INSERT OR IGNORE INTO jobs(id,enabled,interval_minutes,next_run,status) VALUES ('wecker_bereinigung',1,1440,0,'waiting')").run();
    await env.DB.prepare("INSERT OR IGNORE INTO jobs(id,interval_minutes) VALUES ('retrytest',1)").run();
    await env.DB.prepare("INSERT INTO jobs(id,enabled,interval_minutes,next_run,status,last_success) VALUES ('systemtest',0,1,0,'ok',?) ON CONFLICT(id) DO UPDATE SET last_success=excluded.last_success,status='ok'").bind(now).run();
    await env.DB.prepare("UPDATE jobs SET enabled=0,next_run=0,status='error',last_error='Letzter Versuch abgelaufen',lease_until=0 WHERE status='running' AND attempts>=99 AND lease_until<=?").bind(now).run();
@@ -100,10 +96,18 @@ export default {
          await env.DB.prepare("UPDATE jobs SET enabled=0,status='ok',last_success=?,next_run=0,lease_until=0,last_error=NULL WHERE id=? AND lease_until=?").bind(now,id,now+120).run();
          continue;
        }
+       if(id==="wecker_bereinigung") {
+   await env.DB.batch([
+     env.DB.prepare("CREATE TABLE IF NOT EXISTS reminder_cleanup (id INTEGER PRIMARY KEY, last_run INTEGER NOT NULL)"),
+     env.DB.prepare("DELETE FROM reminders WHERE state IN ('due','cancelled') AND due_at<? AND NOT EXISTS (SELECT 1 FROM reminder_cleanup WHERE id=1 AND last_run>?)").bind(now-86400,now-86400),
+     env.DB.prepare("INSERT INTO reminder_cleanup(id,last_run) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET last_run=excluded.last_run WHERE reminder_cleanup.last_run<=?").bind(now,now-86400)
+   ]);
+       } else {
        const target=env["JOB_"+id.toUpperCase()];
        if(!target) throw new Error("Datenadapter fehlt");
        const res=await target.fetch("https://internal/run",{method:"POST",signal:AbortSignal.timeout(20000)});
        await verifyAdapterResponse(res);
+       }
        await env.DB.prepare("UPDATE jobs SET attempts=0,status='ok',last_success=?,next_run=?+interval_minutes*60,lease_until=0,last_error=NULL WHERE id=? AND lease_until=?").bind(now,now,id,now+120).run();
      } catch(e) {
        await env.DB.prepare("UPDATE jobs SET enabled=CASE WHEN attempts>=99 THEN 0 ELSE enabled END,status=CASE WHEN attempts>=99 THEN 'error' ELSE 'retry' END, next_run=CASE WHEN attempts>=99 THEN 0 ELSE ? END,lease_until=0,last_error=? WHERE id=? AND lease_until=?").bind(now+60,String(e.message).slice(0,200),id,now+120).run();
