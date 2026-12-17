@@ -8,6 +8,11 @@ try {
  const scheduler=await mf.getWorker('scheduler');
  await scheduler.scheduled();
  const db=await mf.getD1Database('DB','scheduler');
+ const cleanup=await db.prepare("SELECT * FROM jobs WHERE id='wecker_bereinigung'").first();
+ assert.equal(cleanup.status,'ok');
+ assert.equal(cleanup.next_run-cleanup.last_success,86400);
+ assert.equal((await db.prepare("SELECT enabled FROM jobs WHERE id='bus'").first()).enabled,0);
+ assert.equal((await db.prepare("SELECT enabled FROM jobs WHERE id='meldungen_adeje'").first()).enabled,0);
  await db.prepare("UPDATE jobs SET enabled=1,next_run=0 WHERE id='wetter'").run();
  await scheduler.scheduled();
  const row=await db.prepare("SELECT * FROM jobs WHERE id='wetter'").first();
