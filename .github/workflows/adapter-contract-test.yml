@@ -19,3 +19,5 @@ jobs:
       - run: node zeitsteuerung/weather-live.test.mjs
       - run: node zeitsteuerung/weather-worker.test.mjs
       - run: node zeitsteuerung/rain-probability.test.mjs
+      - run: npm install --no-save --package-lock=false miniflare@4
+      - run: node zeitsteuerung/weather-d1.test.mjs
