@@ -82,6 +82,11 @@ export default {
      env.DB.prepare(reminderTable),
      env.DB.prepare("UPDATE reminders SET state='due',fired_at=? WHERE state='waiting' AND due_at<=?").bind(now,now)
    ]);
+   await env.DB.batch([
+     env.DB.prepare("CREATE TABLE IF NOT EXISTS reminder_cleanup (id INTEGER PRIMARY KEY, last_run INTEGER NOT NULL)"),
+     env.DB.prepare("DELETE FROM reminders WHERE state IN ('due','cancelled') AND due_at<? AND NOT EXISTS (SELECT 1 FROM reminder_cleanup WHERE id=1 AND last_run>?)").bind(now-86400,now-86400),
+     env.DB.prepare("INSERT INTO reminder_cleanup(id,last_run) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET last_run=excluded.last_run WHERE reminder_cleanup.last_run<=?").bind(now,now-86400)
+   ]);
    await env.DB.prepare("INSERT OR IGNORE INTO jobs(id,interval_minutes) VALUES ('retrytest',1)").run();
    await env.DB.prepare("INSERT INTO jobs(id,enabled,interval_minutes,next_run,status,last_success) VALUES ('systemtest',0,1,0,'ok',?) ON CONFLICT(id) DO UPDATE SET last_success=excluded.last_success,status='ok'").bind(now).run();
    await env.DB.prepare("UPDATE jobs SET enabled=0,next_run=0,status='error',last_error='Letzter Versuch abgelaufen',lease_until=0 WHERE status='running' AND attempts>=99 AND lease_until<=?").bind(now).run();
