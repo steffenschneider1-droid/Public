@@ -41,7 +41,7 @@ export class SchedulerAdmin extends WorkerEntrypoint {
    return result.meta.changes===1;
  }
  async listJobs() {
-   const {results}=await this.env.DB.prepare("SELECT id,enabled,interval_minutes,next_run,attempts,status,last_success FROM jobs WHERE status!='deleted' ORDER BY id").all();
+   const {results}=await this.env.DB.prepare("SELECT id,enabled,interval_minutes,next_run,attempts,status,last_success,last_error,lease_until FROM jobs WHERE status!='deleted' ORDER BY id").all();
    return results;
  }
 }
