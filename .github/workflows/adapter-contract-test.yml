@@ -30,3 +30,4 @@ jobs:
       - run: node zeitsteuerung/news-live-d1.test.mjs
       - run: node zeitsteuerung/news-scheduler.test.mjs
       - run: node zeitsteuerung/news-scheduler-live.test.mjs
+      - run: node zeitsteuerung/config.test.mjs
