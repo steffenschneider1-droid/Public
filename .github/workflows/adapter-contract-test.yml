@@ -31,3 +31,8 @@ jobs:
       - run: node zeitsteuerung/news-scheduler.test.mjs
       - run: node zeitsteuerung/news-scheduler-live.test.mjs
       - run: node zeitsteuerung/config.test.mjs
+      - run: npm install --no-save --package-lock=false wrangler@4
+      - run: |
+          for config in weather-worker news-source news-worker scheduler; do
+            npx wrangler deploy --dry-run --outdir "/tmp/build-$config" --config "zeitsteuerung/$config.production.json" || exit 1
+          done
