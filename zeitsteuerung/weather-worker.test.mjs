@@ -3,7 +3,8 @@ import worker from './weather-worker.mjs';
 let saved=null;
 const DB={prepare(sql){return {bind(...args){return {run:async()=>{if(sql.startsWith('INSERT'))saved=args[1]},first:async()=>saved===null?null:{payload:saved}}},run:async()=>{}}}};
 const original=globalThis.fetch;
-globalThis.fetch=async()=>Response.json({properties:{timeseries:[{time:new Date().toISOString(),data:{instant:{details:{air_temperature:22}}}}]}});
+const fixedTime=new Date().toISOString();
+globalThis.fetch=async()=>Response.json({properties:{timeseries:[{time:fixedTime,data:{instant:{details:{air_temperature:22}}}}]}});
 try{
  const req=()=>new Request('https://internal/run',{method:'POST'});
  assert.equal((await worker.fetch(new Request('https://internal/run'),{DB})).status,404);
