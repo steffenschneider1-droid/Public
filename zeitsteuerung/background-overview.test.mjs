@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {backgroundOverview} from './background-overview.mjs';
+const rows=backgroundOverview([{id:'bus',enabled:0,status:'paused',next_run:0},{id:'wecker_bereinigung',enabled:1,status:'ok',last_success:100,next_run:86500}],[{id:'08',name:'Chatprotokoll'}]);
+assert.equal(rows.length,3);
+assert.equal(rows[0].enabled,false);
+assert.equal(rows[0].nextRun,null);
+assert.equal(rows[1].nextRun,86500);
+assert.equal(rows[2].enabled,null);
+assert.equal(rows[2].status,'Live-Status nicht bestätigt');
+assert.equal(rows[2].controllable,false);
+assert.equal(rows[2].nextRun,null);
