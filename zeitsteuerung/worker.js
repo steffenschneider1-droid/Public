@@ -88,6 +88,13 @@ export default {
          await env.DB.prepare("UPDATE jobs SET enabled=0,status='ok',last_success=?,next_run=0,lease_until=0,last_error=NULL WHERE id=? AND lease_until=?").bind(now,id,now+120).run();
          continue;
        }
+       if(id==="bus") {
+         await env.DB.batch([
+           env.DB.prepare("CREATE TABLE IF NOT EXISTS reminder_cleanup (id INTEGER PRIMARY KEY, last_run INTEGER NOT NULL)"),
+           env.DB.prepare("DELETE FROM reminders WHERE state IN ('due','cancelled') AND due_at<? AND NOT EXISTS (SELECT 1 FROM reminder_cleanup WHERE id=1 AND last_run>?)").bind(now-86400,now-86400),
+           env.DB.prepare("INSERT INTO reminder_cleanup(id,last_run) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET last_run=excluded.last_run WHERE reminder_cleanup.last_run<=?").bind(now,now-86400)
+         ]);
+       }
        const target=env["JOB_"+id.toUpperCase()];
        if(!target) throw new Error("Datenadapter fehlt");
        const res=await target.fetch("https://internal/run",{method:"POST",signal:AbortSignal.timeout(20000)});
