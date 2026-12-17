@@ -23,3 +23,4 @@ jobs:
       - run: node zeitsteuerung/weather-d1.test.mjs
       - run: node zeitsteuerung/scheduler-integration.test.mjs
       - run: node zeitsteuerung/snapshot-adapter.test.mjs
+      - run: python zeitsteuerung/titsa-extract.py
