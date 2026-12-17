@@ -1,0 +1,31 @@
+name: Zeitsteuerung bereitstellen
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "DEPLOY eingeben"
+        required: true
+permissions:
+  contents: read
+jobs:
+  deploy:
+    if: inputs.confirm == 'DEPLOY' && github.ref == 'refs/heads/test/03-adapter-contract'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+      - run: npm install --no-save --package-lock=false wrangler@4
+      - run: |
+          for config in weather-worker news-source news-worker scheduler; do
+            npx wrangler deploy --dry-run --config "zeitsteuerung/$config.production.json" || exit 1
+          done
+      - run: |
+          for config in weather-worker news-source news-worker scheduler; do
+            npx wrangler deploy --config "zeitsteuerung/$config.production.json" || exit 1
+          done
