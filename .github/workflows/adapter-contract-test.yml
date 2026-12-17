@@ -22,3 +22,4 @@ jobs:
       - run: npm install --no-save --package-lock=false miniflare@4
       - run: node zeitsteuerung/weather-d1.test.mjs
       - run: node zeitsteuerung/scheduler-integration.test.mjs
+      - run: node zeitsteuerung/snapshot-adapter.test.mjs
