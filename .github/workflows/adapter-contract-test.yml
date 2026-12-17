@@ -16,3 +16,4 @@ jobs:
       - run: node zeitsteuerung/refresh.test.mjs
       - run: python3 zeitsteuerung/test_scheduler_sql.py
       - run: node zeitsteuerung/weather-adapter.test.mjs
+      - run: node zeitsteuerung/weather-live.test.mjs
