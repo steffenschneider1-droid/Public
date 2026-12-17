@@ -15,4 +15,15 @@ class SchedulerSQL(unittest.TestCase):
  def test_expired(self):
   self.db.execute("UPDATE jobs SET lease_until=100")
   self.assertEqual(self.start(100),1)
+ def test_retry(self):
+  self.db.execute("UPDATE jobs SET enabled=1, attempts=1, lease_until=220")
+  self.db.execute("UPDATE jobs SET enabled=CASE WHEN attempts>=99 THEN 0 ELSE enabled END,status=CASE WHEN attempts>=99 THEN 'error' ELSE 'retry' END, next_run=CASE WHEN attempts>=99 THEN 0 ELSE ? END,lease_until=0,last_error=? WHERE id=? AND lease_until=?",(160,'test error','wetter',220))
+  self.assertEqual(self.db.execute("SELECT enabled,status,next_run,lease_until,last_error FROM jobs").fetchone(),(1,'retry',160,0,'test error'))
+ def test_retry_limit(self):
+  self.db.execute("UPDATE jobs SET enabled=1, attempts=99, lease_until=220")
+  self.db.execute("UPDATE jobs SET enabled=CASE WHEN attempts>=99 THEN 0 ELSE enabled END,status=CASE WHEN attempts>=99 THEN 'error' ELSE 'retry' END, next_run=CASE WHEN attempts>=99 THEN 0 ELSE ? END,lease_until=0,last_error=? WHERE id=? AND lease_until=?",(160,'test error','wetter',220))
+  self.assertEqual(self.db.execute("SELECT enabled,status,next_run,lease_until FROM jobs").fetchone(),(0,'error',0,0))
+ def test_stale_lease(self):
+  self.db.execute("UPDATE jobs SET enabled=1, attempts=2, lease_until=300")
+  self.assertEqual(self.db.execute("UPDATE jobs SET enabled=CASE WHEN attempts>=99 THEN 0 ELSE enabled END,status=CASE WHEN attempts>=99 THEN 'error' ELSE 'retry' END, next_run=CASE WHEN attempts>=99 THEN 0 ELSE ? END,lease_until=0,last_error=? WHERE id=? AND lease_until=?",(160,'test error','wetter',220)).rowcount,0)
 if __name__=='__main__': unittest.main()
