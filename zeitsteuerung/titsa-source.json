@@ -1,0 +1,7 @@
+{
+  "url": "https://datos.tenerife.es/ckan/dataset/36c2e26f-0d18-4b5a-b214-1636168e0765/resource/9f291323-8b78-453a-9008-4f0e3bfb3ce3/download/fichero-zip-de-google-transit.zip",
+  "license": "CC BY",
+  "intervalMinutes": 1440,
+  "priorityStopCode": "8030",
+  "format": "GTFS ZIP"
+}
