@@ -13,3 +13,4 @@ jobs:
         with:
           persist-credentials: false
       - run: node zeitsteuerung/adapter-contract.test.mjs
+      - run: node zeitsteuerung/refresh.test.mjs
