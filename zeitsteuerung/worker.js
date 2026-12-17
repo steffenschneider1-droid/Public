@@ -32,7 +32,7 @@ export class SchedulerAdmin extends WorkerEntrypoint {
  }
 
  async control(id,action) {
-   if(!["retrytest","wetter","bus","meldungen"].includes(id) || !["start","pause","delete"].includes(action)) throw new Error("Ungültige Aktion");
+   if(!["retrytest","wetter","bus","meldungen","meldungen_adeje"].includes(id) || !["start","pause","delete"].includes(action)) throw new Error("Ungültige Aktion");
    if(action==="start" && id!=="retrytest" && !this.env["JOB_"+id.toUpperCase()]) return false;
    const now=Math.floor(Date.now()/1000);
    const q=action==="start"?"UPDATE jobs SET enabled=1,attempts=0,next_run=?,status='waiting',last_error=NULL WHERE id=? AND lease_until<=?":action==="delete"?"UPDATE jobs SET enabled=0,next_run=0,status='deleted' WHERE id=? AND lease_until<=?":"UPDATE jobs SET enabled=0,status='paused' WHERE id=? AND lease_until<=?";
@@ -41,7 +41,7 @@ export class SchedulerAdmin extends WorkerEntrypoint {
    return result.meta.changes===1;
  }
  async requestRefresh(id) {
-   if(!["wetter","bus","meldungen"].includes(id)) throw new Error("Ungültiger Auftrag");
+   if(!["wetter","bus","meldungen","meldungen_adeje"].includes(id)) throw new Error("Ungültiger Auftrag");
    const accepted=await this.control(id,"start");
    const job=await this.env.DB.prepare("SELECT id,status,next_run,attempts,last_success,last_error,lease_until FROM jobs WHERE id=?").bind(id).first();
    return {accepted,job,reason:accepted?null:!this.env["JOB_"+id.toUpperCase()]?"Datenadapter fehlt":!job?"Auftrag fehlt":"Auftrag derzeit gesperrt"};
@@ -75,7 +75,7 @@ export default {
    if(!env.DB) return;
    await env.DB.batch([
      env.DB.prepare("CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, interval_minutes INTEGER NOT NULL, next_run INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'paused', lease_until INTEGER NOT NULL DEFAULT 0, last_error TEXT, last_success INTEGER)"),
-     env.DB.prepare("INSERT OR IGNORE INTO jobs(id,interval_minutes) VALUES ('wetter',60),('bus',1440),('meldungen',2880)")
+     env.DB.prepare("INSERT OR IGNORE INTO jobs(id,interval_minutes) VALUES ('wetter',60),('bus',1440),('meldungen',2880),('meldungen_adeje',2880)")
    ]);
    const now=Math.floor(Date.now()/1000);
    await env.DB.batch([
