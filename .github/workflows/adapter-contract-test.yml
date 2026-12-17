@@ -29,3 +29,4 @@ jobs:
       - run: python zeitsteuerung/news-rss.py https://www3.gobiernodecanarias.org/noticias/feed/ > /tmp/news-test.json
       - run: node zeitsteuerung/news-live-d1.test.mjs
       - run: node zeitsteuerung/news-scheduler.test.mjs
+      - run: node zeitsteuerung/news-scheduler-live.test.mjs
