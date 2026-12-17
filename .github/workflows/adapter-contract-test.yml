@@ -36,3 +36,4 @@ jobs:
           for config in weather-worker news-source news-worker scheduler; do
             npx wrangler deploy --dry-run --outdir "/tmp/build-$config" --config "zeitsteuerung/$config.production.json" || exit 1
           done
+      - run: node zeitsteuerung/background-overview.test.mjs
