@@ -1,0 +1,11 @@
+{
+  "name": "zeitsteuerung-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node refresh-regression.test.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "4.20260730.0"
+  }
+}
