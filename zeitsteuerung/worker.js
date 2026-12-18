@@ -30,6 +30,12 @@ export class SchedulerAdmin extends WorkerEntrypoint {
    return result.meta.changes===1;
  }
 
+ async acknowledgeReminder(id) {
+   await this.env.DB.prepare(reminderTable).run();
+   const result=await this.env.DB.prepare("UPDATE reminders SET state='completed',fired_at=? WHERE id=? AND state='due'").bind(Math.floor(Date.now()/1000),id).run();
+   return result.meta.changes===1;
+ }
+
  async control(id,action) {
    if(!["retrytest","wetter","bus","meldungen"].includes(id) || !["start","pause","delete"].includes(action)) throw new Error("Ungültige Aktion");
    if(action==="start" && id!=="retrytest" && !this.env["JOB_"+id.toUpperCase()]) return false;
@@ -74,6 +80,13 @@ export default {
    await env.DB.batch([
      env.DB.prepare(reminderTable),
      env.DB.prepare("UPDATE reminders SET state='due',fired_at=? WHERE state='waiting' AND due_at<=?").bind(now,now)
+   ]);
+   // Daily cleanup; never delete unacknowledged due alarms.
+   await env.DB.batch([
+     env.DB.prepare("CREATE TABLE IF NOT EXISTS reminder_maintenance (id INTEGER PRIMARY KEY, last_day INTEGER NOT NULL)"),
+     env.DB.prepare("INSERT OR IGNORE INTO reminder_maintenance VALUES (1,-1)"),
+     env.DB.prepare("DELETE FROM reminders WHERE state='completed' AND fired_at<? AND due_at<? AND EXISTS (SELECT 1 FROM reminder_maintenance WHERE id=1 AND last_day<?)").bind(now-86400,now-86400,Math.floor(now/86400)),
+     env.DB.prepare("UPDATE reminder_maintenance SET last_day=? WHERE id=1 AND last_day<?").bind(Math.floor(now/86400),Math.floor(now/86400))
    ]);
    await env.DB.prepare("INSERT OR IGNORE INTO jobs(id,interval_minutes) VALUES ('retrytest',1)").run();
    await env.DB.prepare("INSERT INTO jobs(id,enabled,interval_minutes,next_run,status,last_success) VALUES ('systemtest',0,1,0,'ok',?) ON CONFLICT(id) DO UPDATE SET last_success=excluded.last_success,status='ok'").bind(now).run();
