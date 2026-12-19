@@ -1,5 +1,6 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { verifyAdapterResponse } from "./adapter-contract.mjs";
+import {ensureReminders,listOwned,createOwned,changeOwned,publicPushKey,subscribe,unsubscribe,pushEnabled,dispatchReminders} from "./reminder-service.mjs";
 
 const siteWeatherUrl = "https://teneriffa-tagblick.sugaryhawk514.chatgpt.site/api/weather?part=weather&verify=1";
 function jobAdapter(env,id) {
@@ -27,14 +28,22 @@ async function ensureJobs(db) {
 const reminderFields = "id,title,kind,due_at,created_at,state,fired_at";
 
 export class SchedulerAdmin extends WorkerEntrypoint {
+ async deviceReminders(owner){return listOwned(this.env.DB,owner);}
+ async createDeviceReminder(owner,input){return createOwned(this.env.DB,owner,input);}
+ async changeDeviceReminder(owner,id,action){return changeOwned(this.env.DB,owner,id,action);}
+ async devicePushKey(){return publicPushKey(this.env.DB);}
+ async subscribeDevice(owner,input){return subscribe(this.env.DB,owner,input);}
+ async unsubscribeDevice(owner){return unsubscribe(this.env.DB,owner);}
+ async devicePushEnabled(owner){return pushEnabled(this.env.DB,owner);}
+
  async listReminders() {
-   await this.env.DB.prepare(reminderTable).run();
-   const {results}=await this.env.DB.prepare("SELECT "+reminderFields+" FROM reminders ORDER BY state!='waiting', CASE WHEN state='waiting' THEN due_at END, due_at DESC LIMIT 100").all();
+   await ensureReminders(this.env.DB);
+   const {results}=await this.env.DB.prepare("SELECT "+reminderFields+" FROM reminders WHERE owner IS NULL ORDER BY state!='waiting', CASE WHEN state='waiting' THEN due_at END, due_at DESC LIMIT 100").all();
    return results;
  }
  async getReminder(id) {
-   await this.env.DB.prepare(reminderTable).run();
-   return this.env.DB.prepare("SELECT "+reminderFields+" FROM reminders WHERE id=? AND state!='cancelled'").bind(id).first();
+   await ensureReminders(this.env.DB);
+   return this.env.DB.prepare("SELECT "+reminderFields+" FROM reminders WHERE id=? AND owner IS NULL AND state!='cancelled'").bind(id).first();
  }
  async createReminder({title,kind,delayMinutes,dueAt}) {
    const now=Math.floor(Date.now()/1000);
@@ -42,14 +51,14 @@ export class SchedulerAdmin extends WorkerEntrypoint {
    if(typeof title!=="string" || !title.trim() || title.length>100 || !["alarm","event"].includes(kind)
      || (delayMinutes!==null && (!Number.isInteger(delayMinutes) || delayMinutes<1))
      || !Number.isSafeInteger(due) || due<=now || due-now>366*86400) return false;
-   await this.env.DB.prepare(reminderTable).run();
+   await ensureReminders(this.env.DB);
    await this.env.DB.prepare("INSERT INTO reminders (id,title,kind,due_at,created_at) VALUES (?,?,?,?,?)")
      .bind(crypto.randomUUID(),title.trim(),kind,due,now).run();
    return true;
  }
  async cancelReminder(id) {
-   await this.env.DB.prepare(reminderTable).run();
-   const result=await this.env.DB.prepare("UPDATE reminders SET state='cancelled' WHERE id=? AND state='waiting'").bind(id).run();
+   await ensureReminders(this.env.DB);
+   const result=await this.env.DB.prepare("UPDATE reminders SET state='cancelled' WHERE id=? AND owner IS NULL AND state='waiting'").bind(id).run();
    return result.meta.changes===1;
  }
 
@@ -104,10 +113,7 @@ export default {
    await ensureJobs(env.DB);
    await env.DB.prepare("INSERT OR IGNORE INTO jobs(id,interval_minutes) VALUES ('wetter',60),('bus',1440),('meldungen',2880)").run();
    const now=Math.floor(Date.now()/1000);
-   await env.DB.batch([
-     env.DB.prepare(reminderTable),
-     env.DB.prepare("UPDATE reminders SET state='due',fired_at=? WHERE state='waiting' AND due_at<=?").bind(now,now)
-   ]);
+   await dispatchReminders(env.DB,now);
    await env.DB.prepare("INSERT OR IGNORE INTO jobs(id,interval_minutes) VALUES ('retrytest',1)").run();
    await env.DB.prepare("INSERT INTO jobs(id,enabled,interval_minutes,next_run,status,last_success) VALUES ('systemtest',0,1,0,'ok',?) ON CONFLICT(id) DO UPDATE SET last_success=excluded.last_success,status='ok'").bind(now).run();
    await env.DB.prepare("UPDATE jobs SET enabled=0,refresh_requested=0,next_run=0,status='error',last_error='Letzter Versuch abgelaufen',lease_until=0 WHERE status='running' AND attempts>=99 AND lease_until<=?").bind(now).run();
@@ -132,3 +138,4 @@ export default {
    }
  }
 };
+
