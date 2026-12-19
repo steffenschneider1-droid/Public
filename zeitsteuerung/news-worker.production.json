@@ -1,0 +1,20 @@
+{
+  "name": "news-adapter",
+  "main": "news-worker.mjs",
+  "compatibility_date": "2026-12-12",
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "zeitsteuerung",
+      "database_id": "0f377358-02ee-4aee-830d-055e97d4aeb6"
+    }
+  ],
+  "services": [
+    {
+      "binding": "NEWS_SOURCE",
+      "service": "news-source"
+    }
+  ]
+}
