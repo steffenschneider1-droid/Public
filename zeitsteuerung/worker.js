@@ -1,4 +1,5 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
+import { verifyAdapterResponse } from "./adapter-contract.mjs";
 
 const reminderTable = "CREATE TABLE IF NOT EXISTS reminders (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, due_at INTEGER NOT NULL, created_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', fired_at INTEGER)";
 
@@ -115,7 +116,7 @@ export default {
        const target=env["JOB_"+id.toUpperCase()];
        if(!target) throw new Error("Datenadapter fehlt");
        const res=await target.fetch("https://internal/run",{method:"POST",signal:AbortSignal.timeout(20000)});
-       if(!res.ok) throw new Error("Adapter HTTP "+res.status);
+       await verifyAdapterResponse(res);
        await env.DB.prepare("UPDATE jobs SET refresh_requested=0,attempts=0,status='ok',last_success=?,next_run=CASE WHEN enabled=1 THEN ?+interval_minutes*60 ELSE 0 END,lease_until=0,last_error=NULL WHERE id=? AND lease_until=?").bind(now,now,id,now+120).run();
      } catch(e) {
        await env.DB.prepare("UPDATE jobs SET enabled=CASE WHEN attempts>=99 THEN 0 ELSE enabled END,refresh_requested=CASE WHEN attempts>=99 THEN 0 ELSE refresh_requested END,status=CASE WHEN attempts>=99 THEN 'error' ELSE 'retry' END, next_run=CASE WHEN attempts>=99 THEN 0 ELSE ? END,lease_until=0,last_error=? WHERE id=? AND lease_until=?").bind(now+60,String(e.message).slice(0,200),id,now+120).run();
@@ -123,4 +124,3 @@ export default {
    }
  }
 };
-
