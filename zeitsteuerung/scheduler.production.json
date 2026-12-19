@@ -15,15 +15,5 @@
     "crons": [
       "* * * * *"
     ]
-  },
-  "services": [
-    {
-      "binding": "JOB_WETTER",
-      "service": "weather-adapter"
-    },
-    {
-      "binding": "JOB_MELDUNGEN",
-      "service": "news-adapter"
-    }
-  ]
+  }
 }
