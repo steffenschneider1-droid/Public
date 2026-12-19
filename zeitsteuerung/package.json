@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node refresh-regression.test.mjs"
+    "build": "node build-scheduler.mjs",
+    "test": "node refresh-regression.test.mjs && node adapter-integration.test.mjs && node weather-adapter.test.mjs && node weather-worker.test.mjs"
   },
   "devDependencies": {
     "miniflare": "4.20260730.0"
