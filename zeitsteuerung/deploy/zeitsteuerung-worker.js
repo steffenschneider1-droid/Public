@@ -10,6 +10,14 @@ async function verifyAdapterResponse(response) {
   return result.status;
 }
 
+const siteWeatherUrl = "https://teneriffa-tagblick.sugaryhawk514.chatgpt.site/api/weather?part=weather&verify=1";
+function jobAdapter(env,id) {
+ const bound=env["JOB_"+id.toUpperCase()];
+ if(bound) return bound;
+ // Refresh the actual Site cache. A separate DB would not update the page.
+ return id==="wetter"?{fetch:()=>fetch(siteWeatherUrl,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(60000)})}:null;
+}
+
 const reminderTable = "CREATE TABLE IF NOT EXISTS reminders (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, due_at INTEGER NOT NULL, created_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', fired_at INTEGER)";
 
 const jobsTable = "CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, interval_minutes INTEGER NOT NULL, next_run INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'paused', lease_until INTEGER NOT NULL DEFAULT 0, last_error TEXT, last_success INTEGER, refresh_requested INTEGER NOT NULL DEFAULT 0)";
@@ -56,7 +64,7 @@ export class SchedulerAdmin extends WorkerEntrypoint {
 
  async control(id,action) {
    if(!["retrytest","wetter","bus","meldungen"].includes(id) || !["start","pause","delete"].includes(action)) throw new Error("Ungültige Aktion");
-   if(action==="start" && id!=="retrytest" && !this.env["JOB_"+id.toUpperCase()]) return false;
+   if(action==="start" && id!=="retrytest" && !jobAdapter(this.env,id)) return false;
    await ensureJobs(this.env.DB);
    const now=Math.floor(Date.now()/1000);
    const q=action==="start"?"UPDATE jobs SET enabled=1,refresh_requested=0,attempts=0,next_run=?,status='waiting',last_error=NULL WHERE id=? AND lease_until<=?":action==="delete"?"UPDATE jobs SET enabled=0,refresh_requested=0,next_run=0,status='deleted' WHERE id=? AND lease_until<=?":"UPDATE jobs SET enabled=0,refresh_requested=0,next_run=0,status='paused' WHERE id=? AND lease_until<=?";
@@ -67,7 +75,7 @@ export class SchedulerAdmin extends WorkerEntrypoint {
 
  async requestRefresh(id) {
    if(!["wetter","bus","meldungen"].includes(id)) throw new Error("Ungültiger Auftrag");
-   if(!this.env["JOB_"+id.toUpperCase()]) return {accepted:false,reason:"Datenadapter fehlt"};
+   if(!jobAdapter(this.env,id)) return {accepted:false,reason:"Datenadapter fehlt"};
    await ensureJobs(this.env.DB);
    const now=Math.floor(Date.now()/1000);
    const result=await this.env.DB.prepare("UPDATE jobs SET refresh_requested=1,attempts=0,next_run=?,status='waiting',last_error=NULL WHERE id=? AND status!='deleted' AND refresh_requested=0 AND lease_until<=?").bind(now,id,now).run();
@@ -77,7 +85,7 @@ export class SchedulerAdmin extends WorkerEntrypoint {
  async listJobs() {
    await ensureJobs(this.env.DB);
    const {results}=await this.env.DB.prepare("SELECT id,enabled,refresh_requested,interval_minutes,next_run,attempts,status,last_success,last_error FROM jobs WHERE status!='deleted' ORDER BY id").all();
-   return results.map(job=>({...job,adapter_ready:job.id==="systemtest"||job.id==="retrytest"||Boolean(this.env["JOB_"+job.id.toUpperCase()])}));
+   return results.map(job=>({...job,adapter_ready:job.id==="systemtest"||job.id==="retrytest"||Boolean(jobAdapter(this.env,job.id))}));
  }
 }
 export default {
@@ -122,7 +130,7 @@ export default {
          await env.DB.prepare("UPDATE jobs SET enabled=0,status='ok',last_success=?,next_run=0,lease_until=0,last_error=NULL WHERE id=? AND lease_until=?").bind(now,id,now+120).run();
          continue;
        }
-       const target=env["JOB_"+id.toUpperCase()];
+       const target=jobAdapter(env,id);
        if(!target) throw new Error("Datenadapter fehlt");
        const res=await target.fetch("https://internal/run",{method:"POST",signal:AbortSignal.timeout(20000)});
        await verifyAdapterResponse(res);
