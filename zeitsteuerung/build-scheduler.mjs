@@ -1,10 +1,5 @@
-import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
-const root=new URL('./',import.meta.url);
-const source=readFileSync(new URL('worker.js',root),'utf8');
-const marker='import { verifyAdapterResponse } from "./adapter-contract.mjs";';
-if(source.split(marker).length!==2)throw Error('Expected exactly one adapter-contract import');
-const contract=readFileSync(new URL('adapter-contract.mjs',root),'utf8').replace('export async function verifyAdapterResponse','async function verifyAdapterResponse');
-const bundled=source.replace(marker,()=>contract.trim());
-mkdirSync(new URL('deploy/',root),{recursive:true});
-writeFileSync(new URL('deploy/zeitsteuerung-worker.js',root),bundled);
-console.log('Single-file scheduler created; only the built-in cloudflare:workers module remains.');
+import {build} from 'esbuild';
+import {mkdir,readFile} from 'node:fs/promises';
+await mkdir(new URL('deploy/',import.meta.url),{recursive:true});
+await build({entryPoints:[new URL('worker.js',import.meta.url).pathname],outfile:new URL('deploy/zeitsteuerung-worker.js',import.meta.url).pathname,bundle:true,format:'esm',platform:'browser',target:'es2022',external:['cloudflare:workers'],legalComments:'inline',banner:{js:'/*!\n'+(await readFile(new URL('THIRD-PARTY-NOTICES.txt',import.meta.url),'utf8')).replaceAll('*/','* /')+'\n*/'}});
+console.log('Single-file scheduler created; only cloudflare:workers remains external.');

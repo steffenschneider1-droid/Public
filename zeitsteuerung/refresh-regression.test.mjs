@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 let adapterCalls=0;
 let fail=false;
 const mf=new Miniflare({workers:[
- {name:'scheduler',modules:true,scriptPath:new URL('./worker.js',import.meta.url).pathname,compatibilityDate:'2026-08-01',d1Databases:{DB:'refresh-regression'},serviceBindings:{JOB_WETTER:async()=>{adapterCalls++;return Response.json({ok:true,verified:true,status:'updated'},{status:fail?503:200});}}},
+ {name:'scheduler',modules:true,scriptPath:new URL('./deploy/zeitsteuerung-worker.js',import.meta.url).pathname,compatibilityDate:'2026-08-01',d1Databases:{DB:'refresh-regression'},serviceBindings:{JOB_WETTER:async()=>{adapterCalls++;return Response.json({ok:true,verified:true,status:'updated'},{status:fail?503:200});}}},
  {name:'driver',modules:true,compatibilityDate:'2026-08-01',script:`export default {async fetch(request,env){const {method,args}=await request.json();return Response.json(await env.ADMIN[method](...args));}}`,serviceBindings:{ADMIN:{name:'scheduler',entrypoint:'SchedulerAdmin'}}}
 ]});
 try {
@@ -45,3 +45,4 @@ try {
  row=await job();assert.equal(row.attempts,99);assert.equal(row.enabled,0);assert.equal(row.refresh_requested,0);assert.equal(row.status,'error');assert.equal(row.next_run,0);
  console.log('Einmalige Aktualisierung: Migration, Pause, Erfolg, Wiederholung, Intervall, Sperre, fehlender Adapter, Löschen, Abbruch und Versuchslimit bestanden.');
 } finally {await mf.dispose();}
+

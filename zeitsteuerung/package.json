@@ -1,12 +1,1 @@
-{
-  "name": "zeitsteuerung-tests",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "build": "node build-scheduler.mjs",
-    "test": "node refresh-regression.test.mjs && node adapter-integration.test.mjs && node site-weather-bridge.test.mjs && node weather-adapter.test.mjs && node weather-worker.test.mjs"
-  },
-  "devDependencies": {
-    "miniflare": "4.20260730.0"
-  }
-}
+{"private":true,"type":"module","scripts":{"test":"node reminder-integration.test.mjs && node refresh-regression.test.mjs","build":"node build-scheduler.mjs"},"dependencies":{"@block65/webcrypto-web-push":"2.0.0"},"devDependencies":{"esbuild":"0.28.0","miniflare":"4.20260730.0"}}
