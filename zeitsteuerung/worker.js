@@ -1,16 +1,17 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 
-const reminderTable = "CREATE TABLE IF NOT EXISTS reminders (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, due_at INTEGER NOT NULL, created_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', fired_at INTEGER, completed_at INTEGER)";
+const reminderTable = "CREATE TABLE IF NOT EXISTS reminders (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, due_at INTEGER NOT NULL, created_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', fired_at INTEGER, completed_at INTEGER, cancelled_at INTEGER)";
 const reminderFields = "id,title,kind,due_at,created_at,state,fired_at";
 
 // The private list has no implicit acknowledgement: firing is not completion.
-async function ensureCompletion(db) {
+async function ensureReminderDates(db) {
    await db.prepare(reminderTable).run();
    const columns=async()=> (await db.prepare("PRAGMA table_info(reminders)").all()).results.map(c=>c.name);
    let names=await columns();
-   if(!names.includes("completed_at")){
-     try { await db.prepare("ALTER TABLE reminders ADD COLUMN completed_at INTEGER").run(); }
-     catch(error){names=await columns(); if(!names.includes("completed_at")) throw error;}
+   for(const name of ["completed_at","cancelled_at"]){
+     if(names.includes(name)) continue;
+     try { await db.prepare("ALTER TABLE reminders ADD COLUMN "+name+" INTEGER").run(); }
+     catch(error){names=await columns(); if(!names.includes(name)) throw error;}
    }
    // Do not touch device-specific entries if a newer schema is already present.
    return names.includes("owner") ? " AND owner IS NULL" : "";
@@ -20,15 +21,17 @@ async function ensureCompletion(db) {
 // A failed cleanup does not advance the marker; the next tick can retry.
 async function cleanupReminders(db,now) {
    const cutoff=now-86400;
-   const dueCutoff=now-7*86400;
+   const weekCutoff=now-7*86400;
    await db.prepare("CREATE TABLE IF NOT EXISTS reminder_cleanup (id INTEGER PRIMARY KEY, last_run INTEGER NOT NULL)").run();
    const last=await db.prepare("SELECT last_run FROM reminder_cleanup WHERE id=1").first();
    if(last && last.last_run>cutoff) return;
-   const scope=await ensureCompletion(db);
+   const scope=await ensureReminderDates(db);
    await db.batch([
+     // Legacy cancellations have no reliable time. Give them a full week from first observation.
+     db.prepare("UPDATE reminders SET cancelled_at=? WHERE state='cancelled' AND cancelled_at IS NULL"+scope).bind(now),
      db.prepare("DELETE FROM reminders WHERE ((state='completed' AND due_at<=? AND completed_at<=?)"+
-       " OR (state='due' AND due_at<=?))"+scope+
-       " AND NOT EXISTS (SELECT 1 FROM reminder_cleanup WHERE id=1 AND last_run>?)").bind(cutoff,cutoff,dueCutoff,cutoff),
+       " OR (state='due' AND due_at<=?) OR (state='cancelled' AND cancelled_at<=?))"+scope+
+       " AND NOT EXISTS (SELECT 1 FROM reminder_cleanup WHERE id=1 AND last_run>?)").bind(cutoff,cutoff,weekCutoff,weekCutoff,cutoff),
      db.prepare("INSERT INTO reminder_cleanup(id,last_run) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET last_run=excluded.last_run WHERE last_run<=?").bind(now,cutoff)
    ]);
 }
@@ -55,15 +58,16 @@ export class SchedulerAdmin extends WorkerEntrypoint {
    return true;
  }
  async cancelReminder(id) {
-   await this.env.DB.prepare(reminderTable).run();
-   const result=await this.env.DB.prepare("UPDATE reminders SET state='cancelled' WHERE id=? AND state='waiting'").bind(id).run();
+   const scope=await ensureReminderDates(this.env.DB);
+   const now=Math.floor(Date.now()/1000);
+   const result=await this.env.DB.prepare("UPDATE reminders SET state='cancelled',cancelled_at=? WHERE id=? AND state='waiting'"+scope).bind(now,id).run();
    return result.meta.changes===1;
  }
 
  async completeReminder(id) {
    if(typeof id!=="string" || !/^[a-f0-9-]{36}$/.test(id)) return false;
    const now=Math.floor(Date.now()/1000);
-   const scope=await ensureCompletion(this.env.DB);
+   const scope=await ensureReminderDates(this.env.DB);
    const result=await this.env.DB.prepare("UPDATE reminders SET state='completed',completed_at=? WHERE id=? AND state='due' AND due_at<=?"+scope).bind(now,id,now).run();
    return result.meta.changes===1;
  }

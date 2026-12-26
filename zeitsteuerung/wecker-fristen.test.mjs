@@ -94,3 +94,65 @@ test('Leere Datenbank, fehlgeschlagene Bereinigung und erneuter Lauf',async t=>{
  assert.equal((await service.listReminders()).length,1);
  assert.equal((await service.listReminders())[0].state,'waiting');
 });
+test('Absage: genau sieben Tage ab Absage, nicht ab Erstellung oder geplantem Termin',async t=>{
+ const DB=database(),db=DB.sql;
+ t.after(()=>db.close());
+ const service=new SchedulerAdmin({DB});
+ let time=T;
+ t.mock.method(Date,'now',()=>time*1000);
+ await service.listReminders();
+ // Simulate the former schema with completed_at but no cancellation timestamp.
+ db.exec("ALTER TABLE reminders DROP COLUMN cancelled_at");
+ const add=(kind,state,due)=>{
+   const id=crypto.randomUUID();
+   db.prepare('INSERT INTO reminders (id,title,kind,due_at,created_at,state) VALUES (?,?,?,?,?,?)').run(id,kind,kind,due,T-60*day,state);
+   return id;
+ };
+ const get=id=>db.prepare('SELECT * FROM reminders WHERE id=?').get(id);
+ const alarm=add('alarm','waiting',T+100*day);
+ const event=add('event','waiting',T+20*day);
+ const planned=add('event','waiting',T+80*day);
+ const legacy=add('event','cancelled',T-20*day);
+ const active=add('alarm','due',T-day);
+ assert.equal(await service.cancelReminder(alarm),true);
+ assert.equal(await service.cancelReminder(active),false);
+ assert.equal(get(active).cancelled_at,null);
+ assert.equal(get(alarm).cancelled_at,T);
+ time=T+1;
+ assert.equal(await service.cancelReminder(event),true);
+ assert.equal(await service.cancelReminder(alarm),false);
+ assert.equal(get(alarm).cancelled_at,T);
+ const tick=async seconds=>{time=seconds;await cron.scheduled({scheduledTime:time*1000},{DB});};
+ await tick(T+20);
+ assert.equal(get(legacy).cancelled_at,T+20);
+ for(let d=1;d<7;d++) await tick(T+d*day+20);
+ assert.equal(get(legacy).cancelled_at,T+20);
+ assert.equal(get(alarm).state,'cancelled');
+ assert.equal(get(event).state,'cancelled');
+ await tick(T+7*day+20);
+ assert.equal(get(legacy),undefined);
+ assert.equal(get(alarm),undefined);
+ assert.equal(get(event),undefined);
+ assert.equal(get(planned).state,'waiting');
+});
+test('Sieben Tage: Sekundengrenze beim täglichen Lauf und Schutz anderer Geräte',async t=>{
+ const DB=database(),db=DB.sql;
+ t.after(()=>db.close());
+ await new SchedulerAdmin({DB}).listReminders();
+ db.exec("ALTER TABLE reminders ADD COLUMN owner TEXT");
+ const insert=db.prepare("INSERT INTO reminders(id,title,kind,due_at,created_at,state,cancelled_at,owner) VALUES (?,?,'event',?,?,'cancelled',?,?)");
+ for(const [id,age,owner] of [['alt',7*day,null],['frisch',7*day-1,null],['privat',9*day,'andere']]){
+  insert.run(id,id,T+35*day,T-18*day,T-age,owner);
+ }
+ let time=T;
+ t.mock.method(Date,'now',()=>time*1000);
+ const ids=()=>db.prepare('SELECT id FROM reminders ORDER BY id').all().map(row=>row.id);
+ await cron.scheduled({},{DB});
+ assert.deepEqual(ids(),['frisch','privat']);
+ time=T+60;
+ await cron.scheduled({},{DB});
+ assert.deepEqual(ids(),['frisch','privat']);
+ time=T+day;
+ await cron.scheduled({},{DB});
+ assert.deepEqual(ids(),['privat']);
+});
