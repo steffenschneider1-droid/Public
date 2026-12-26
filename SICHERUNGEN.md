@@ -23,7 +23,7 @@ Der Workflow hat keinen Zeitplan und verändert keine pausierten ChatGPT-Aufgabe
 Vor dem Zurücksetzen wird der aktuelle main-Stand erneut als Sicherungszweig bewahrt.
 Die Wiederherstellung erzeugt einen neuen Commit; bestehende Historie wird nicht umgeschrieben.
 Ein gleichzeitig geänderter main-Zweig führt zum Abbruch statt zum Überschreiben.
-Die aktuelle GitHub-Actions-Konfiguration und das Sicherungswerkzeug bleiben erhalten,
+Die aktuelle GitHub-Actions-Konfiguration, Sicherungsübersicht, Anleitung, Tests und das Sicherungswerkzeug bleiben erhalten,
 damit alte Zeitpläne nicht unbemerkt zurückkehren und das Wiederherstellen verfügbar bleibt.
 
 Die Funktion betrifft die Quelldateien genau dieses GitHub-Projekts. Datenbanken, Geräte-

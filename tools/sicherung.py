@@ -11,7 +11,7 @@ import tempfile
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-CONTROL_PATHS = ('.github/workflows', 'tools/sicherung.py')
+CONTROL_PATHS = ('.github/workflows', 'tools/sicherung.py', 'backups', 'SICHERUNGEN.md', 'tests/test_sicherung.py')
 
 
 def git(*args, env=None):
