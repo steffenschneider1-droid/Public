@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {updateWeather} from './weather-adapter.mjs';
+const now=Date.parse('2026-12-17T12:00:00Z');
+const data={properties:{timeseries:[{time:new Date(now).toISOString(),data:{instant:{details:{air_temperature:22}}}}]}};
+let saved=null,writes=0;
+const opts={now,fetchData:async()=>data,store:async x=>{saved=x;writes++},read:async()=>saved};
+assert.equal((await updateWeather(opts)).status,'updated');
+assert.equal((await updateWeather(opts)).status,'unchanged');
+assert.equal(writes,1);
+await assert.rejects(updateWeather({...opts,fetchData:async()=>({})}));
+await assert.rejects(updateWeather({...opts,read:async()=>null,store:async()=>{}}));
+await assert.rejects(updateWeather({...opts,now:now+7200000}));
+console.log('Weather adapter tests passed');
