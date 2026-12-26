@@ -41,3 +41,34 @@ Einzelheiten und bekannte Lücken stehen in den jeweiligen Manifesten.
 Die externe Übertragung ist erst bestätigt, wenn beide Dateien im privaten GitHub-Release
 vorhanden sind und Größe/Hash geprüft wurden. Ein vorbereiteter Link ist kein Uploadnachweis.
 Das Dashboard benennt diesen Zustand ausdrücklich. Keine Archivdateien werden automatisch gelöscht.
+
+
+## Automatische Ausführung außerhalb von ChatGPT
+
+`.github/workflows/auto-sichern.yml` läuft täglich um 03:00 Uhr Atlantic/Canary,
+außerdem manuell und einmal zur Prüfung bei Änderungen am Sicherungsablauf.
+GitHub Actions führt normalen Python-/Git-Code aus; ChatGPT ist für diese Läufe
+nicht erforderlich. Die bestehenden manuellen Sichern-/Zurück-Schalter bleiben erhalten.
+
+Alle fünf GitHub-Repositories sichern ihre eigenen Quelldateien mit dem vorhandenen,
+kurzlebigen repositoryeigenen GITHUB_TOKEN. Es werden keine neuen dauerhaften Schlüssel
+oder Zugriffe auf andere private Repositories eingerichtet. Unveränderte Quellbäume
+verwenden den zuletzt verifizierten Stand weiter; geänderte Quellen erhalten einen neuen
+Sicherungszweig. Alte Stände werden nicht gelöscht. Jeder Lauf prüft den entfernten
+Sicherungszweig und schreibt einen bestätigten Status unter `sicherungen/status/status.json`.
+main und Sicherungshistorie werden dadurch nicht gegenseitig verändert.
+
+Zusätzlich sichert nur das private Repository Privat die öffentlichen gespeicherten
+Mein-Adeje-Nachrichtenausgaben aus den lesenden festen API-Endpunkten. Private Sichtbarkeit
+wird vor dem Schreiben geprüft. Vollständige JSON-Payloads, Originaldaten und updated_at
+werden unter `sicherungen/nachrichten` als JSON und integritätsgeprüfte SQLite-Datei bewahrt.
+Die Quell-API listet höchstens 60 Ausgaben; bereits extern gesicherte ältere Ausgaben bleiben
+erhalten. Bei Erreichen der Quellgrenze wird keine vollständige Archivabdeckung behauptet.
+
+Diese externe Routine ersetzt die ChatGPT-Ausführung für die genannten Teile.
+ChatGPT-Sites-Quellarchive, andere D1-Tabellen, private Auftragsmeldungen,
+Cloudflare-Betriebsdaten und fremde Gerätespeicher sind noch nicht extern angebunden.
+Die frühere ChatGPT-Aufgabe darf deshalb nicht als weiterhin erforderlicher
+Auslöser dieser bereits übertragenen GitHub-Läufe dargestellt werden; Restlücken
+bleiben ausdrücklich offen. GitHub-Zeitpläne können sich verzögern; aktuelle
+Laufergebnisse stehen unter Actions und im Sicherungsstatus.

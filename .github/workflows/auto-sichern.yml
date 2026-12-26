@@ -1,0 +1,53 @@
+name: Automatisch sichern
+on:
+  schedule:
+    - cron: '0 3 * * *'
+      timezone: Atlantic/Canary
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/auto-sichern.yml'
+      - 'tools/auto_sicherung.py'
+      - 'tools/nachrichten_sichern.py'
+permissions:
+  contents: write
+concurrency:
+  group: manuelle-sicherung
+  cancel-in-progress: false
+jobs:
+  sichern:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Sicherungsfunktion vor dem Schreiben prüfen
+        run: python3 -m unittest discover -s tests -p 'test*sicherung.py' -v
+      - name: Sicherungsidentität einstellen
+        run: |
+          git config user.name 'Automatische Sicherung'
+          git config user.email 'backup@users.noreply.github.com'
+      - name: Quellstand extern sichern und Rücklesen prüfen
+        run: python3 tools/auto_sicherung.py
+  nachrichten:
+    if: github.repository == 'steffenschneider1-droid/Privat'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Sicherungsfunktion prüfen
+        run: python3 -m unittest discover -s tests -p 'test*sicherung.py' -v
+      - name: Sicherungsidentität einstellen
+        run: |
+          git config user.name 'Automatische Datensicherung'
+          git config user.email 'backup@users.noreply.github.com'
+      - name: Öffentliche Nachrichtendaten lesen, SQLite prüfen und extern sichern
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/nachrichten_sichern.py
