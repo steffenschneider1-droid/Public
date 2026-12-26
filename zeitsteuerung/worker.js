@@ -1,12 +1,42 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 
-const reminderTable = "CREATE TABLE IF NOT EXISTS reminders (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, due_at INTEGER NOT NULL, created_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', fired_at INTEGER)";
+const reminderTable = "CREATE TABLE IF NOT EXISTS reminders (id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, due_at INTEGER NOT NULL, created_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', fired_at INTEGER, completed_at INTEGER)";
 const reminderFields = "id,title,kind,due_at,created_at,state,fired_at";
+
+// The private list has no implicit acknowledgement: firing is not completion.
+async function ensureCompletion(db) {
+   await db.prepare(reminderTable).run();
+   const columns=async()=> (await db.prepare("PRAGMA table_info(reminders)").all()).results.map(c=>c.name);
+   let names=await columns();
+   if(!names.includes("completed_at")){
+     try { await db.prepare("ALTER TABLE reminders ADD COLUMN completed_at INTEGER").run(); }
+     catch(error){names=await columns(); if(!names.includes("completed_at")) throw error;}
+   }
+   // Do not touch device-specific entries if a newer schema is already present.
+   return names.includes("owner") ? " AND owner IS NULL" : "";
+}
+
+// Reuse the minute trigger, without a new cron or a dependency on data adapters.
+// A failed cleanup does not advance the marker; the next tick can retry.
+async function cleanupReminders(db,now) {
+   const cutoff=now-86400;
+   const dueCutoff=now-7*86400;
+   await db.prepare("CREATE TABLE IF NOT EXISTS reminder_cleanup (id INTEGER PRIMARY KEY, last_run INTEGER NOT NULL)").run();
+   const last=await db.prepare("SELECT last_run FROM reminder_cleanup WHERE id=1").first();
+   if(last && last.last_run>cutoff) return;
+   const scope=await ensureCompletion(db);
+   await db.batch([
+     db.prepare("DELETE FROM reminders WHERE ((state='completed' AND due_at<=? AND completed_at<=?)"+
+       " OR (state='due' AND due_at<=?))"+scope+
+       " AND NOT EXISTS (SELECT 1 FROM reminder_cleanup WHERE id=1 AND last_run>?)").bind(cutoff,cutoff,dueCutoff,cutoff),
+     db.prepare("INSERT INTO reminder_cleanup(id,last_run) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET last_run=excluded.last_run WHERE last_run<=?").bind(now,cutoff)
+   ]);
+}
 
 export class SchedulerAdmin extends WorkerEntrypoint {
  async listReminders() {
    await this.env.DB.prepare(reminderTable).run();
-   const {results}=await this.env.DB.prepare("SELECT "+reminderFields+" FROM reminders ORDER BY state!='waiting', CASE WHEN state='waiting' THEN due_at END, due_at DESC LIMIT 100").all();
+   const {results}=await this.env.DB.prepare("SELECT "+reminderFields+" FROM reminders ORDER BY state NOT IN ('waiting','due'), state!='waiting', CASE WHEN state='waiting' THEN due_at END, due_at DESC LIMIT 100").all();
    return results;
  }
  async getReminder(id) {
@@ -27,6 +57,14 @@ export class SchedulerAdmin extends WorkerEntrypoint {
  async cancelReminder(id) {
    await this.env.DB.prepare(reminderTable).run();
    const result=await this.env.DB.prepare("UPDATE reminders SET state='cancelled' WHERE id=? AND state='waiting'").bind(id).run();
+   return result.meta.changes===1;
+ }
+
+ async completeReminder(id) {
+   if(typeof id!=="string" || !/^[a-f0-9-]{36}$/.test(id)) return false;
+   const now=Math.floor(Date.now()/1000);
+   const scope=await ensureCompletion(this.env.DB);
+   const result=await this.env.DB.prepare("UPDATE reminders SET state='completed',completed_at=? WHERE id=? AND state='due' AND due_at<=?"+scope).bind(now,id,now).run();
    return result.meta.changes===1;
  }
 
@@ -75,6 +113,8 @@ export default {
      env.DB.prepare(reminderTable),
      env.DB.prepare("UPDATE reminders SET state='due',fired_at=? WHERE state='waiting' AND due_at<=?").bind(now,now)
    ]);
+   try { await cleanupReminders(env.DB,now); }
+   catch { console.error("Weckerbereinigung fehlgeschlagen. Erneuter Versuch beim nächsten Lauf."); }
    await env.DB.prepare("INSERT OR IGNORE INTO jobs(id,interval_minutes) VALUES ('retrytest',1)").run();
    await env.DB.prepare("INSERT INTO jobs(id,enabled,interval_minutes,next_run,status,last_success) VALUES ('systemtest',0,1,0,'ok',?) ON CONFLICT(id) DO UPDATE SET last_success=excluded.last_success,status='ok'").bind(now).run();
    await env.DB.prepare("UPDATE jobs SET enabled=0,next_run=0,status='error',last_error='Letzter Versuch abgelaufen',lease_until=0 WHERE status='running' AND attempts>=99 AND lease_until<=?").bind(now).run();
