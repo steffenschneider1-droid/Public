@@ -1,14 +1,14 @@
 {
   "chatgptRequired": false,
-  "checkedAt": "2026-12-26T08:09:01.700153+00:00",
+  "checkedAt": "2026-12-27T03:41:38.434372+00:00",
   "coverage": "Tracked source files in this repository. No Sites databases, provider secrets or device storage.",
-  "latestSnapshot": "sicherungen/auto-2026-12-26-080900-51919753805-1",
+  "latestSnapshot": "sicherungen/auto-2026-12-27-034137-52052041192-1",
   "repository": "steffenschneider1-droid/Public",
-  "runUrl": "https://github.com/steffenschneider1-droid/Public/actions/runs/51919753805",
+  "runUrl": "https://github.com/steffenschneider1-droid/Public/actions/runs/52052041192",
   "schema": 1,
   "scope": "github-source",
-  "snapshotCommit": "65d799aa2ace44f7142a734080852684cbfd9fe4",
-  "sourceCommit": "65d799aa2ace44f7142a734080852684cbfd9fe4",
-  "sourceTree": "67a790873ed9e73a8d8eb79213ef73ab954465e6",
+  "snapshotCommit": "41234dd8e09fe5c84c7c3996956e48486a346ab4",
+  "sourceCommit": "41234dd8e09fe5c84c7c3996956e48486a346ab4",
+  "sourceTree": "5276643d48e4bcf9a1436a884469277eabf26f63",
   "status": "succeeded"
 }
